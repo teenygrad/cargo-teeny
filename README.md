@@ -146,9 +146,24 @@ Passing a `--device` other than the profile's drops the default `--options`. Pro
 dist/yolo26-orin/
   bin/       # cross-compiled binary/example
   cache/     # AOT-compiled GPU kernels
-  conf/      # provenance marker (target/device/options/commit/build time)
-  data/      # empty -- populate with models/datasets separately
+  conf/      # provenance marker (target/device/options/commit/build time, models)
+  data/      # models from --model, else empty -- populate separately
 ```
+
+`--model <tag>` (repeatable) also ships a model's weights. The packaged binary is run on the host
+with `--model <tag> --prepare-only`; it finds, downloads or converts the weights as it needs to,
+and prints the folder on stdout's first line, then the files in it to ship, one per line (none
+means the whole folder). Those files are hard-linked, or copied, into
+`data/models/<tag>/<folder>`, keeping the folder's own name so a new revision or conversion lands
+beside the old one rather than over it (`deploy` skips files the board already has). teeny-llm's
+`chat` example supports it:
+
+```bash
+cargo teeny package --target spacemit-k3 -p teeny-llm --example chat \
+  --no-default-features --features inkling2,riscv --model inkling2 --dest ./dist/inkling2-k3
+```
+
+`package` ends by printing the `--model-dir` to run each model with on the board.
 
 ## `cargo teeny run`
 
