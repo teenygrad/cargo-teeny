@@ -270,6 +270,14 @@ pub struct PackageArgs {
     /// Recompile kernels even if a cached artifact already exists.
     #[arg(long)]
     pub force: bool,
+
+    /// A model to ship in the package, by tag (e.g. `inkling2`, `functiongemma3:270m`).
+    /// Repeatable. The packaged binary is run on the host with `--model <tag>
+    /// --prepare-only`, which finds, downloads and converts the weights and prints the
+    /// folder; that folder goes into `data/models/<tag>/`. With several `--bin`, the first
+    /// one prepares the models.
+    #[arg(long = "model")]
+    pub models: Vec<String>,
 }
 
 #[derive(Parser)]
