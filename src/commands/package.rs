@@ -48,9 +48,10 @@ pub fn run(args: PackageArgs) -> Result<()> {
     let is_bin = !args.bin.is_empty();
     let release = !args.no_release;
     let profile = board_profile(args.target);
+    let profile_options = profile.aot_options();
     let (device, options) = aot_device_options(
         profile.device,
-        profile.options,
+        &profile_options,
         args.device.as_deref(),
         args.options.as_deref(),
     );
