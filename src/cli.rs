@@ -31,6 +31,11 @@ pub enum Command {
     Package(PackageArgs),
     /// Push a package directory (from `package`) to a remote host over rsync/ssh.
     Deploy(DeployArgs),
+    /// Run a deployed package's binary on the board with `TEENY_PLACEMENT=auto`, so it tunes
+    /// its kernels on each core group and writes placement plans, then copy the Tune DB
+    /// (`cache/tune/`) and the plans (`cache/plans/`) back into the local package. A later
+    /// `package --plan <package>` builds a package with only the placed variants.
+    Tune(TuneArgs),
     /// Cross-compile a binary/example for a RISC-V board and run it locally under
     /// `qemu-riscv64` user-mode emulation.
     Run(RunArgs),
@@ -278,6 +283,46 @@ pub struct PackageArgs {
     /// one prepares the models.
     #[arg(long = "model")]
     pub models: Vec<String>,
+
+    /// A package (or its `cache/`) that `cargo teeny tune` copied plans back into: compile
+    /// every kernel of the board's reference unit, but of its other core groups only those
+    /// the plans place, and ship the plans and the Tune DB. `--dest` must be a new package,
+    /// not the one tuned.
+    #[arg(long)]
+    pub plan: Option<PathBuf>,
+}
+
+#[derive(Parser)]
+pub struct TuneArgs {
+    /// Local package directory the board runs (output of `cargo teeny package`, pushed with
+    /// `cargo teeny deploy`); the tune's results are copied back into its `cache/`.
+    #[arg(long)]
+    pub package: PathBuf,
+
+    /// Where the package is on the board (`deploy`'s `--dest`).
+    #[arg(long)]
+    pub dest: String,
+
+    /// SSH target: `user@host` or just `host`.
+    #[arg(long)]
+    pub host: String,
+
+    /// Remote shell, as for `deploy` (e.g. `ssh` or `ssh -p 2222`).
+    #[arg(long, default_value = "ssh")]
+    pub ssh: String,
+
+    /// The binary in the package's `bin/` to run. Defaults to the only one there.
+    #[arg(long)]
+    pub bin: Option<String>,
+
+    /// Seconds the board may spend tuning each shape (`TEENY_TUNE_BUDGET`).
+    #[arg(long, default_value_t = 600)]
+    pub budget: u64,
+
+    /// The binary's arguments: what makes it load the model and run a prompt, for example
+    /// `-- --model functiongemma3 --model-dir data/models/... --prompt "Hi" --max-tokens 4`.
+    #[arg(last = true)]
+    pub args: Vec<String>,
 }
 
 #[derive(Parser)]

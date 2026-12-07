@@ -5,3 +5,4 @@ pub mod install_toolchain;
 pub mod package;
 pub mod run;
 pub mod sysroot;
+pub mod tune;

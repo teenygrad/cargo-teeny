@@ -38,6 +38,7 @@ fn main() -> Result<()> {
         cli::Command::Aot(args) => commands::aot::run(args),
         cli::Command::Package(args) => commands::package::run(args),
         cli::Command::Deploy(args) => commands::deploy::run(args),
+        cli::Command::Tune(args) => commands::tune::run(args),
         cli::Command::Run(args) => commands::run::run(args),
     }
 }
