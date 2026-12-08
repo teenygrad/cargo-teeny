@@ -55,6 +55,17 @@ pub fn run(args: PackageArgs) -> Result<()> {
         args.device.as_deref(),
         args.options.as_deref(),
     );
+    // `--plan`: the plans `cargo teeny tune` copied back limit the groups' kernels to the
+    // placed ones (the binary's `plans=` AOT option).
+    let plan_cache = match &args.plan {
+        Some(plan) => Some(plan_cache(plan)?),
+        None => None,
+    };
+    let options = match (&plan_cache, options) {
+        (Some(cache), Some(options)) => Some(format!("{options},plans={}", cache.display())),
+        (Some(cache), None) => Some(format!("plans={}", cache.display())),
+        (None, options) => options,
+    };
 
     // Canonicalize `--dest` before deriving `cache_dir`: the host AOT-compile step (run via
     // plain `cargo run`, so it inherits our cwd) hands `--cache-dir` down into the `teenyc`
@@ -70,6 +81,9 @@ pub fn run(args: PackageArgs) -> Result<()> {
 
     let bin_dir = dest.join("bin");
     let cache_dir = dest.join("cache");
+    if let Some(plans) = &plan_cache {
+        ensure_fresh_cache(&cache_dir, plans)?;
+    }
     let conf_dir = dest.join("conf");
     let data_dir = dest.join("data");
     for dir in [&bin_dir, &cache_dir, &conf_dir, &data_dir] {
@@ -122,6 +136,14 @@ pub fn run(args: PackageArgs) -> Result<()> {
         })?;
     }
 
+    // The plans and the Tune DB go with the package, so the board loads the plans
+    // without tuning again.
+    if let Some(plans) = &plan_cache {
+        for what in ["plans", "tune"] {
+            copy_tree(&plans.join(what), &cache_dir.join(what))?;
+        }
+    }
+
     // ── 3. Models, prepared on the host into <dest>/data/models ─────────────
     let mut models = Vec::new();
     for tag in &args.models {
@@ -167,6 +189,68 @@ pub fn run(args: PackageArgs) -> Result<()> {
             "cargo-teeny: run {tag} on the board with --model {tag} --model-dir <package>/{}",
             rel.display()
         );
+    }
+    Ok(())
+}
+
+/// The kernel cache `--plan` names: a package's `cache/`, or that folder itself; it must
+/// hold `plans/`.
+fn plan_cache(plan: &Path) -> Result<PathBuf> {
+    let cache = if plan.join("cache").join("plans").is_dir() {
+        plan.join("cache")
+    } else {
+        plan.to_path_buf()
+    };
+    if !cache.join("plans").is_dir() {
+        bail!(
+            "--plan {}: no plans/ there; run `cargo teeny tune --package {}` first",
+            plan.display(),
+            plan.display()
+        );
+    }
+    cache
+        .canonicalize()
+        .with_context(|| format!("canonicalize {}", cache.display()))
+}
+
+/// A placed package is built into an empty cache: which kernels a pass compiles is told
+/// by the files it adds, so a cache that already holds kernels, or is the tuned one, can't
+/// be pruned.
+fn ensure_fresh_cache(cache_dir: &Path, plans: &Path) -> Result<()> {
+    let dir = cache_dir
+        .canonicalize()
+        .with_context(|| format!("canonicalize {}", cache_dir.display()))?;
+    if dir == plans {
+        bail!("--dest is the package --plan names; build the placed package into a new --dest");
+    }
+    let has_kernels = fs::read_dir(&dir)
+        .with_context(|| format!("reading {}", dir.display()))?
+        .filter_map(|e| e.ok())
+        .any(|e| e.path().extension().is_some_and(|x| x == "so" || x == "o"));
+    if has_kernels {
+        bail!(
+            "{} already holds kernels; --plan builds into an empty package (a new --dest)",
+            dir.display()
+        );
+    }
+    Ok(())
+}
+
+/// Copies the files under `src` into `dst`, if `src` exists.
+fn copy_tree(src: &Path, dst: &Path) -> Result<()> {
+    if !src.is_dir() {
+        return Ok(());
+    }
+    fs::create_dir_all(dst).with_context(|| format!("create {}", dst.display()))?;
+    for entry in fs::read_dir(src).with_context(|| format!("reading {}", src.display()))? {
+        let entry = entry?;
+        let to = dst.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_tree(&entry.path(), &to)?;
+        } else {
+            fs::copy(entry.path(), &to)
+                .with_context(|| format!("copy {} -> {}", entry.path().display(), to.display()))?;
+        }
     }
     Ok(())
 }
@@ -379,6 +463,28 @@ fn git_commit() -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn test_package_plan_needs_plans_and_a_fresh_cache() {
+        let root = std::env::temp_dir().join(format!("cargo-teeny-plan-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let tuned = root.join("tuned");
+        fs::create_dir_all(tuned.join("cache")).unwrap();
+        let err = super::plan_cache(&tuned).unwrap_err().to_string();
+        assert!(err.contains("cargo teeny tune"), "{err}");
+        fs::create_dir_all(tuned.join("cache/plans")).unwrap();
+        let cache = super::plan_cache(&tuned).unwrap();
+        assert!(cache.ends_with("cache"));
+        // Building into the tuned package, or a cache with kernels, is refused.
+        let err = super::ensure_fresh_cache(&tuned.join("cache"), &cache).unwrap_err();
+        assert!(err.to_string().contains("new --dest"), "{err}");
+        let fresh = root.join("placed/cache");
+        fs::create_dir_all(&fresh).unwrap();
+        super::ensure_fresh_cache(&fresh, &cache).unwrap();
+        fs::write(fresh.join("k_abc.so"), b"").unwrap();
+        assert!(super::ensure_fresh_cache(&fresh, &cache).is_err());
+        let _ = fs::remove_dir_all(&root);
+    }
     use super::*;
 
     #[test]
