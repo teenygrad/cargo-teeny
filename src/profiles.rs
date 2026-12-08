@@ -30,10 +30,11 @@ pub struct BoardProfile {
     /// Default `--options` for the AOT kernel compile step, used when `--device` is the default,
     /// without the board's units ([`BoardProfile::aot_options`] adds them).
     pub options: &'static str,
-    /// The board's core groups, as `(group, capability)`, when its cores differ: the AOT step
-    /// compiles every group's kernels too. A static table, since packaging runs on the build
-    /// host, not the board. Empty for a board of one kind of core.
-    pub units: &'static [(&'static str, &'static str)],
+    /// The capabilities of the board's core groups, when its cores differ: the AOT step
+    /// compiles every kernel for each of them too. A static table, since packaging runs on the
+    /// build host, not the board. No group names: the board names its own groups. Empty for a
+    /// board of one kind of core.
+    pub units: &'static [&'static str],
     /// `qemu-riscv64 -cpu` model for running the cross-built binary under user-mode emulation;
     /// `None` for boards `cargo teeny run` doesn't support.
     pub qemu_cpu: Option<&'static str>,
@@ -41,17 +42,12 @@ pub struct BoardProfile {
 
 impl BoardProfile {
     /// The default `--options` for the AOT kernel compile step: [`Self::options`], and a
-    /// `units=<group>:<capability>,...` list of [`Self::units`] when the board has any.
+    /// `units=<capability>,...` list of [`Self::units`] when the board has any.
     pub fn aot_options(&self) -> String {
         if self.units.is_empty() {
             return self.options.to_string();
         }
-        let units: Vec<String> = self
-            .units
-            .iter()
-            .map(|(group, capability)| format!("{group}:{capability}"))
-            .collect();
-        format!("{},units={}", self.options, units.join(","))
+        format!("{},units={}", self.options, self.units.join(","))
     }
 }
 
@@ -86,7 +82,7 @@ pub fn board_profile(board: BoardType) -> BoardProfile {
             // Unit 0 is the whole chip; the X100 and A100 groups each get kernels for their
             // own cores, which teeny-riscv places them on.
             options: "capability=spacemit-k3",
-            units: &[("x100", "spacemit-k3-x100"), ("a100", "spacemit-k3-a100")],
+            units: &["spacemit-k3-x100", "spacemit-k3-a100"],
             qemu_cpu: Some("max"),
         },
     }
@@ -100,7 +96,7 @@ mod units_tests {
     fn test_k3_aot_options_compile_both_core_groups() {
         assert_eq!(
             board_profile(BoardType::SpacemitK3).aot_options(),
-            "capability=spacemit-k3,units=x100:spacemit-k3-x100,a100:spacemit-k3-a100"
+            "capability=spacemit-k3,units=spacemit-k3-x100,spacemit-k3-a100"
         );
     }
 
