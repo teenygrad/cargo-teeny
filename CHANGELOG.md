@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.7](https://github.com/teenygrad/cargo-teeny/compare/v0.1.6...v0.1.7) - 2026-12-10
+
+### Added
+
+- cargo teeny tune and package --plan (#13, to main), finding kernels in per-backend folders ([#15](https://github.com/teenygrad/cargo-teeny/pull/15))
+- the K3 profile packages kernels for its x100 and a100 core groups ([#12](https://github.com/teenygrad/cargo-teeny/pull/12))
+
 ## [0.1.6](https://github.com/teenygrad/cargo-teeny/compare/v0.1.5...v0.1.6) - 2026-12-01
 
 ### Added
