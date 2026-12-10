@@ -51,7 +51,7 @@ pub fn run(args: DeployArgs) -> Result<()> {
     Ok(())
 }
 
-fn validate_package(package: &Path) -> Result<()> {
+pub(crate) fn validate_package(package: &Path) -> Result<()> {
     anyhow::ensure!(
         package.is_dir(),
         "--package {} is not a directory",
@@ -67,7 +67,7 @@ fn validate_package(package: &Path) -> Result<()> {
     Ok(())
 }
 
-fn validate_host(host: &str) -> Result<()> {
+pub(crate) fn validate_host(host: &str) -> Result<()> {
     anyhow::ensure!(!host.is_empty(), "--host must not be empty");
     anyhow::ensure!(
         !host.chars().any(char::is_whitespace),
@@ -81,7 +81,7 @@ fn validate_host(host: &str) -> Result<()> {
     Ok(())
 }
 
-fn validate_dest(dest: &str) -> Result<()> {
+pub(crate) fn validate_dest(dest: &str) -> Result<()> {
     anyhow::ensure!(!dest.is_empty(), "--dest must not be empty");
     anyhow::ensure!(!dest.contains('\0'), "--dest must not contain NUL bytes");
     Ok(())
