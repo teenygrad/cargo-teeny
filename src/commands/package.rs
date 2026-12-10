@@ -223,17 +223,31 @@ fn ensure_fresh_cache(cache_dir: &Path, plans: &Path) -> Result<()> {
     if dir == plans {
         bail!("--dest is the package --plan names; build the placed package into a new --dest");
     }
-    let has_kernels = fs::read_dir(&dir)
-        .with_context(|| format!("reading {}", dir.display()))?
-        .filter_map(|e| e.ok())
-        .any(|e| e.path().extension().is_some_and(|x| x == "so" || x == "o"));
-    if has_kernels {
+    if holds_kernels(&dir)? {
         bail!(
             "{} already holds kernels; --plan builds into an empty package (a new --dest)",
             dir.display()
         );
     }
     Ok(())
+}
+
+/// Whether `dir`, or any folder under it, holds a compiled kernel. teenygrad keeps each
+/// backend's and CPU's kernels in a folder of their own (`x86/znver4/`), and older
+/// releases kept them at the top, so both are looked at.
+fn holds_kernels(dir: &Path) -> Result<bool> {
+    for entry in fs::read_dir(dir).with_context(|| format!("reading {}", dir.display()))? {
+        let entry = entry?;
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            if holds_kernels(&path)? {
+                return Ok(true);
+            }
+        } else if path.extension().is_some_and(|x| x == "so" || x == "o") {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Copies the files under `src` into `dst`, if `src` exists.
@@ -481,6 +495,16 @@ mod tests {
         let fresh = root.join("placed/cache");
         fs::create_dir_all(&fresh).unwrap();
         super::ensure_fresh_cache(&fresh, &cache).unwrap();
+        // Tuned timings and plans aren't kernels.
+        fs::create_dir_all(fresh.join("tune")).unwrap();
+        fs::write(fresh.join("tune/db.json"), b"{}").unwrap();
+        super::ensure_fresh_cache(&fresh, &cache).unwrap();
+        // A kernel in a backend's and CPU's own folder, as teenygrad keeps them, is found.
+        fs::create_dir_all(fresh.join("riscv/spacemit-x100")).unwrap();
+        fs::write(fresh.join("riscv/spacemit-x100/k_abc.so"), b"").unwrap();
+        assert!(super::ensure_fresh_cache(&fresh, &cache).is_err());
+        // So is one at the top, where older releases kept them.
+        fs::remove_dir_all(fresh.join("riscv")).unwrap();
         fs::write(fresh.join("k_abc.so"), b"").unwrap();
         assert!(super::ensure_fresh_cache(&fresh, &cache).is_err());
         let _ = fs::remove_dir_all(&root);
